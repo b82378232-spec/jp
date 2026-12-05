@@ -1,0 +1,191 @@
+<!DOCTYPE html>
+<html lang="hu">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Neon Reflex</title>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; user-select: none; }
+        body {
+            background: #080a12; color: #fff; overflow: hidden; height: 100vh;
+            font-family: 'Segoe UI', sans-serif; display: flex; justify-content: center; align-items: center;
+        }
+        canvas { display: block; cursor: crosshair; }
+        #ui {
+            position: absolute; top: 25px; left: 30px; display: flex; gap: 28px; pointer-events: none;
+        }
+        .stat { font-size: 24px; font-weight: bold; color: #00f5d4; text-shadow: 0 0 12px rgba(0,245,212,0.5); }
+        .timer { color: #ff2a85; text-shadow: 0 0 12px rgba(255,42,133,0.5); }
+        .sub { font-size: 13px; color: #8a99ad; margin-top: 2px; }
+        #back {
+            position: absolute; top: 25px; right: 30px; padding: 10px 20px; background: rgba(255,255,255,0.08);
+            color: #fff; text-decoration: none; border-radius: 12px; font-size: 14px;
+            border: 1px solid rgba(255,255,255,0.15); transition: 0.25s;
+        }
+        #back:hover { background: rgba(0,245,212,0.2); border-color: #00f5d4; }
+        #overlay {
+            position: absolute; background: rgba(14,18,32,0.92); padding: 40px 50px; border-radius: 24px;
+            text-align: center; box-shadow: 0 15px 35px rgba(0,0,0,0.6); border: 1px solid rgba(0,245,212,0.35);
+        }
+        #overlay h1 { font-size: 34px; margin-bottom: 10px; color: #00f5d4; }
+        #overlay p { color: #cbd5e1; margin-bottom: 25px; font-size: 16px; line-height: 1.5; }
+        button {
+            padding: 14px 36px; font-size: 18px; font-weight: bold; color: #080a12;
+            background: linear-gradient(90deg, #00f5d4, #00bbf9); border: none; border-radius: 14px;
+            cursor: pointer; transition: 0.2s;
+        }
+        button:hover { transform: scale(1.05); }
+    </style>
+</head>
+<body>
+    <div id="ui">
+        <div>
+            <div class="stat">Pont: <span id="score">0</span></div>
+            <div class="sub">Rekord: <span id="high">0</span> | Kombó: <span id="combo">1</span>x</div>
+        </div>
+        <div>
+            <div class="stat timer">Idő: <span id="time">30</span>s</div>
+        </div>
+    </div>
+
+    <a href="../index.html" id="back">← Vissza</a>
+
+    <div id="overlay">
+        <h1 id="title">NEON REFLEX</h1>
+        <p id="desc">Kattints a felbukkanó neon célpontokra, mielőtt eltűnnek!<br>30 másodperced van a legmagasabb pontszám elérésére.</p>
+        <button id="btn">Indítás</button>
+    </div>
+
+    <canvas id="c"></canvas>
+
+    <script>
+        const c = document.getElementById('c'), ctx = c.getContext('2d');
+        const scoreEl = document.getElementById('score'), highEl = document.getElementById('high');
+        const comboEl = document.getElementById('combo'), timeEl = document.getElementById('time');
+        const overlay = document.getElementById('overlay'), titleEl = document.getElementById('title');
+        const descEl = document.getElementById('desc'), btn = document.getElementById('btn');
+
+        let w, h;
+        function resize() { w = c.width = innerWidth; h = c.height = innerHeight; }
+        addEventListener('resize', resize); resize();
+
+        let score = 0, high = localStorage.getItem('reflexHigh') || 0, combo = 1;
+        let timeLeft = 30, running = false, timerId = null;
+        let targets = [], particles = [], spawnTimer = 0;
+        const colors = ['#00f5d4', '#ff2a85', '#ffbe0b', '#8338ec'];
+        highEl.textContent = high;
+
+        function boom(x, y, col) {
+            for (let i = 0; i < 12; i++) {
+                const a = Math.random() * 6.28, s = Math.random() * 4 + 1.5;
+                particles.push({ x, y, vx: Math.cos(a) * s, vy: Math.sin(a) * s, life: 1, col });
+            }
+        }
+
+        function spawnTarget() {
+            const maxR = 38;
+            targets.push({
+                x: Math.random() * (w - 140) + 70,
+                y: Math.random() * (h - 180) + 110,
+                r: 6, maxR, growing: true,
+                col: colors[Math.floor(Math.random() * colors.length)]
+            });
+        }
+
+        c.addEventListener('mousedown', e => {
+            if (!running) return;
+            let hit = false;
+            for (let i = targets.length - 1; i >= 0; i--) {
+                const t = targets[i];
+                if (Math.hypot(e.clientX - t.x, e.clientY - t.y) <= t.r + 6) {
+                    hit = true;
+                    score += 10 * combo;
+                    combo = Math.min(8, combo + 1);
+                    scoreEl.textContent = score;
+                    comboEl.textContent = combo;
+                    boom(t.x, t.y, t.col);
+                    targets.splice(i, 1);
+                    if (targets.length === 0) spawnTarget();
+                    break;
+                }
+            }
+            if (!hit) {
+                combo = 1;
+                comboEl.textContent = 1;
+            }
+        });
+
+        btn.onclick = () => {
+            score = 0; combo = 1; timeLeft = 30;
+            scoreEl.textContent = 0; comboEl.textContent = 1; timeEl.textContent = 30;
+            targets = []; particles = []; spawnTimer = 0;
+            running = true; overlay.style.display = 'none';
+            spawnTarget();
+
+            clearInterval(timerId);
+            timerId = setInterval(() => {
+                timeLeft--;
+                timeEl.textContent = timeLeft;
+                if (timeLeft <= 0) {
+                    clearInterval(timerId);
+                    running = false;
+                    if (score > high) {
+                        high = score;
+                        localStorage.setItem('reflexHigh', high);
+                        highEl.textContent = high;
+                    }
+                    titleEl.textContent = 'LEJÁRT AZ IDŐ!';
+                    descEl.innerHTML = `Elért pontszám: <b>${score}</b>`;
+                    btn.textContent = 'Újra';
+                    overlay.style.display = 'flex';
+                }
+            }, 1000);
+        };
+
+        function loop() {
+            ctx.fillStyle = '#080a12';
+            ctx.fillRect(0, 0, w, h);
+
+            for (let i = particles.length - 1; i >= 0; i--) {
+                let p = particles[i]; p.x += p.vx; p.y += p.vy; p.life -= 0.04;
+                if (p.life <= 0) { particles.splice(i, 1); continue; }
+                ctx.globalAlpha = p.life; ctx.fillStyle = p.col;
+                ctx.beginPath(); ctx.arc(p.x, p.y, 3, 0, 6.28); ctx.fill(); ctx.globalAlpha = 1;
+            }
+
+            if (running) {
+                if (++spawnTimer >= 42 && targets.length < 4) {
+                    spawnTarget();
+                    spawnTimer = 0;
+                }
+
+                for (let i = targets.length - 1; i >= 0; i--) {
+                    let t = targets[i];
+                    if (t.growing) {
+                        t.r += 0.65;
+                        if (t.r >= t.maxR) t.growing = false;
+                    } else {
+                        t.r -= 0.35;
+                        if (t.r <= 4) {
+                            targets.splice(i, 1);
+                            combo = 1; comboEl.textContent = 1;
+                            if (targets.length === 0) spawnTarget();
+                            continue;
+                        }
+                    }
+
+                    ctx.beginPath(); ctx.arc(t.x, t.y, t.r, 0, 6.28);
+                    ctx.fillStyle = t.col + '33'; ctx.fill();
+                    ctx.lineWidth = 3; ctx.strokeStyle = t.col; ctx.stroke();
+
+                    ctx.beginPath(); ctx.arc(t.x, t.y, 5, 0, 6.28);
+                    ctx.fillStyle = '#ffffff'; ctx.fill();
+                }
+            }
+
+            requestAnimationFrame(loop);
+        }
+        loop();
+    </script>
+</body>
+</html>

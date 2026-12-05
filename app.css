@@ -1,0 +1,25 @@
+.doboz{
+    width: 150px;
+    height: 200px;
+    border: 1px solid black;
+    margin: 30px 0 0 50px;
+    background-color: violet;
+    display: inline-block;
+    box-shadow: 0 8px 20px;
+    border-radius: 15px;
+    overflow: hidden;
+    
+}
+.hatter{
+        display: flex;
+    flex-wrap: wrap;        
+    justify-content: center;
+    gap: 20px;             
+    padding: 40px;
+    background-color: rgb(8, 108, 93); 
+    font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+}
+.doboz:hover {
+    transform: translateY(-5px);
+    box-shadow: 0 12px 25px rgba(0, 0, 0, 0.12);
+}

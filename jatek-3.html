@@ -1,0 +1,168 @@
+<!DOCTYPE html>
+<html lang="hu">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Gravity Dash</title>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; user-select: none; }
+        body {
+            background: #0d0c1d; color: #fff; overflow: hidden; height: 100vh;
+            font-family: 'Segoe UI', sans-serif; display: flex; justify-content: center; align-items: center;
+        }
+        canvas { display: block; }
+        #ui { position: absolute; top: 25px; left: 30px; pointer-events: none; }
+        .score { font-size: 28px; font-weight: bold; color: #ff2a85; text-shadow: 0 0 12px rgba(255,42,133,0.6); }
+        .high { font-size: 14px; color: #9a94bc; margin-top: 4px; }
+        #back {
+            position: absolute; top: 25px; right: 30px; padding: 10px 20px; background: rgba(255,255,255,0.08);
+            color: #fff; text-decoration: none; border-radius: 12px; font-size: 14px;
+            border: 1px solid rgba(255,255,255,0.15); transition: 0.25s;
+        }
+        #back:hover { background: rgba(255,42,133,0.2); border-color: #ff2a85; }
+        #overlay {
+            position: absolute; background: rgba(20,18,40,0.92); padding: 40px 50px; border-radius: 24px;
+            text-align: center; box-shadow: 0 15px 35px rgba(0,0,0,0.6); border: 1px solid rgba(255,42,133,0.35);
+        }
+        #overlay h1 { font-size: 34px; margin-bottom: 10px; color: #ff2a85; }
+        #overlay p { color: #c4bfe0; margin-bottom: 25px; font-size: 16px; line-height: 1.5; }
+        button {
+            padding: 14px 36px; font-size: 18px; font-weight: bold; color: #fff;
+            background: linear-gradient(90deg, #ff2a85, #ff7b54); border: none; border-radius: 14px;
+            cursor: pointer; transition: 0.2s;
+        }
+        button:hover { transform: scale(1.05); }
+    </style>
+</head>
+<body>
+    <div id="ui">
+        <div class="score">Távolság: <span id="score">0</span>m</div>
+        <div class="high">Rekord: <span id="high">0</span>m</div>
+    </div>
+    <a href="../index.html" id="back">← Vissza</a>
+    <div id="overlay">
+        <h1 id="title">GRAVITY DASH</h1>
+        <p id="desc">Kattints vagy nyomj Szóközt a gravitáció megfordításához!<br>Kerüld ki a neon tüskéket a padlón és a plafonon.</p>
+        <button id="btn">Indítás</button>
+    </div>
+    <canvas id="c"></canvas>
+
+    <script>
+        const c = document.getElementById('c'), ctx = c.getContext('2d');
+        const scoreEl = document.getElementById('score'), highEl = document.getElementById('high');
+        const overlay = document.getElementById('overlay'), titleEl = document.getElementById('title');
+        const descEl = document.getElementById('desc'), btn = document.getElementById('btn');
+
+        let w, h, topY, botY;
+        function resize() {
+            w = c.width = innerWidth; h = c.height = innerHeight;
+            topY = h * 0.22; botY = h * 0.78;
+        }
+        addEventListener('resize', resize); resize();
+
+        let score = 0, high = localStorage.getItem('gravHigh') || 0, running = false;
+        let player = { x: 0, y: 0, size: 28, vy: 0, grav: 1, grounded: false };
+        let spikes = [], trail = [], speed = 7, timer = 0;
+        highEl.textContent = high;
+
+        function flip() {
+            if (!running) return;
+            player.grav *= -1;
+            player.grounded = false;
+        }
+        addEventListener('mousedown', e => { if (e.target.tagName !== 'BUTTON' && e.target.tagName !== 'A') flip(); });
+        addEventListener('touchstart', e => { if (e.target.tagName !== 'BUTTON' && e.target.tagName !== 'A') flip(); });
+        addEventListener('keydown', e => { if (e.code === 'Space' || e.code === 'ArrowUp' || e.code === 'ArrowDown') flip(); });
+
+        btn.onclick = () => {
+            score = 0; speed = 7.5; spikes = []; trail = []; timer = 0;
+            player = { x: w * 0.2, y: botY - 28, size: 28, vy: 0, grav: 1, grounded: true };
+            running = true; overlay.style.display = 'none';
+        };
+
+        function loop() {
+            ctx.fillStyle = '#0d0c1d';
+            ctx.fillRect(0, 0, w, h);
+
+            // Alagút falak
+            ctx.strokeStyle = '#3a2e6d'; ctx.lineWidth = 4;
+            ctx.beginPath(); ctx.moveTo(0, topY); ctx.lineTo(w, topY); ctx.stroke();
+            ctx.beginPath(); ctx.moveTo(0, botY); ctx.lineTo(w, botY); ctx.stroke();
+
+            if (running) {
+                score += 0.15;
+                scoreEl.textContent = Math.floor(score);
+                speed += 0.0025;
+
+                // Gravitáció fizika
+                player.vy += 1.15 * player.grav;
+                player.y += player.vy;
+
+                if (player.y + player.size >= botY) { player.y = botY - player.size; player.vy = 0; player.grounded = true; }
+                if (player.y <= topY) { player.y = topY; player.vy = 0; player.grounded = true; }
+
+                // Csík effekt
+                trail.push({ x: player.x, y: player.y, alpha: 0.6 });
+                for (let i = trail.length - 1; i >= 0; i--) {
+                    trail[i].x -= speed; trail[i].alpha -= 0.04;
+                    if (trail[i].alpha <= 0) trail.splice(i, 1);
+                }
+
+                // Tüskék generálása
+                if (--timer <= 0) {
+                    const isTop = Math.random() < 0.5;
+                    const count = Math.random() < 0.35 && score > 30 ? 2 : 1;
+                    for (let k = 0; k < count; k++) {
+                        spikes.push({ x: w + 40 + k * 32, isTop, w: 30, h: 32 });
+                    }
+                    timer = Math.max(28, 65 - speed * 2.2) + Math.random() * 20;
+                }
+
+                // Tüskék mozgása és ütközés
+                for (let i = spikes.length - 1; i >= 0; i--) {
+                    let s = spikes[i];
+                    s.x -= speed;
+                    if (s.x + s.w < 0) { spikes.splice(i, 1); continue; }
+
+                    const sy = s.isTop ? topY : botY - s.h;
+                    if (player.x + 4 < s.x + s.w - 4 && player.x + player.size - 4 > s.x + 4 &&
+                        player.y + 4 < sy + s.h - 4 && player.y + player.size - 4 > sy + 4) {
+                        running = false;
+                        const finalScore = Math.floor(score);
+                        if (finalScore > high) { high = finalScore; localStorage.setItem('gravHigh', high); highEl.textContent = high; }
+                        titleEl.textContent = 'ÜTKÖZTÉL!'; descEl.innerHTML = `Megtett távolság: <b>${finalScore}m</b>`;
+                        btn.textContent = 'Újra'; overlay.style.display = 'block';
+                    }
+                }
+            }
+
+            // Csík rajzolása
+            trail.forEach(t => {
+                ctx.fillStyle = `rgba(0, 245, 212, ${t.alpha * 0.4})`;
+                ctx.fillRect(t.x, t.y, player.size, player.size);
+            });
+
+            // Játékos rajzolása
+            if (player.x > 0) {
+                ctx.fillStyle = '#00f5d4';
+                ctx.fillRect(player.x, player.y, player.size, player.size);
+            }
+
+            // Tüskék rajzolása
+            ctx.fillStyle = '#ff2a85';
+            spikes.forEach(s => {
+                ctx.beginPath();
+                if (s.isTop) {
+                    ctx.moveTo(s.x, topY); ctx.lineTo(s.x + s.w / 2, topY + s.h); ctx.lineTo(s.x + s.w, topY);
+                } else {
+                    ctx.moveTo(s.x, botY); ctx.lineTo(s.x + s.w / 2, botY - s.h); ctx.lineTo(s.x + s.w, botY);
+                }
+                ctx.fill();
+            });
+
+            requestAnimationFrame(loop);
+        }
+        loop();
+    </script>
+</body>
+</html>

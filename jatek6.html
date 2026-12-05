@@ -1,0 +1,184 @@
+<!DOCTYPE html>
+<html lang="hu">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Neon Breakout</title>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; user-select: none; }
+        body {
+            background: #090b14; color: #fff; overflow: hidden; height: 100vh;
+            font-family: 'Segoe UI', sans-serif; display: flex; flex-direction: column;
+            justify-content: center; align-items: center;
+        }
+        #top-bar {
+            width: 560px; max-width: 92vw; display: flex; justify-content: space-between;
+            align-items: center; margin-bottom: 14px;
+        }
+        .score { font-size: 24px; font-weight: bold; color: #00e5ff; text-shadow: 0 0 10px rgba(0,229,255,0.5); }
+        .high { font-size: 14px; color: #8a99ad; }
+        #back {
+            padding: 8px 16px; background: rgba(255,255,255,0.08); color: #fff;
+            text-decoration: none; border-radius: 10px; font-size: 14px;
+            border: 1px solid rgba(255,255,255,0.15); transition: 0.25s;
+        }
+        #back:hover { background: rgba(0,229,255,0.2); border-color: #00e5ff; }
+        .wrap {
+            position: relative; border-radius: 20px; overflow: hidden;
+            box-shadow: 0 12px 35px rgba(0,0,0,0.65); border: 2px solid #1e293b;
+        }
+        canvas { display: block; background: #0f1626; cursor: none; }
+        #overlay {
+            position: absolute; inset: 0; background: rgba(15, 22, 38, 0.92);
+            display: flex; flex-direction: column; justify-content: center; align-items: center;
+            text-align: center; padding: 30px;
+        }
+        #overlay h1 { font-size: 32px; color: #00e5ff; margin-bottom: 10px; }
+        #overlay p { color: #cbd5e1; margin-bottom: 24px; font-size: 15px; line-height: 1.5; }
+        button {
+            padding: 12px 32px; font-size: 17px; font-weight: bold; color: #090b14;
+            background: linear-gradient(90deg, #00e5ff, #00b0ff); border: none;
+            border-radius: 12px; cursor: pointer; transition: 0.2s;
+        }
+        button:hover { transform: scale(1.05); }
+    </style>
+</head>
+<body>
+    <div id="top-bar">
+        <div>
+            <div class="score">Pont: <span id="score">0</span></div>
+            <div class="high">Rekord: <span id="high">0</span></div>
+        </div>
+        <a href="../index.html" id="back">← Vissza</a>
+    </div>
+
+    <div class="wrap">
+        <canvas id="c" width="560" height="480"></canvas>
+        <div id="overlay">
+            <h1 id="title">NEON BREAKOUT</h1>
+            <p id="desc">Mozgasd az egeret az ütő irányításához!<br>Törd össze az összes neon téglát.</p>
+            <button id="btn">Indítás</button>
+        </div>
+    </div>
+
+    <script>
+        const c = document.getElementById('c'), ctx = c.getContext('2d');
+        const scoreEl = document.getElementById('score'), highEl = document.getElementById('high');
+        const overlay = document.getElementById('overlay'), titleEl = document.getElementById('title');
+        const descEl = document.getElementById('desc'), btn = document.getElementById('btn');
+
+        let score = 0, high = localStorage.getItem('breakHigh') || 0, running = false;
+        let paddle = { w: 96, h: 14, x: 232, y: 446 };
+        let ball = { x: 280, y: 400, r: 8, dx: 4, dy: -4 };
+        let bricks = [], particles = [];
+        const colors = ['#ff006e', '#ffbe0b', '#39ff14', '#00e5ff', '#b5179e'];
+        highEl.textContent = high;
+
+        function initBricks() {
+            bricks = [];
+            for (let r = 0; r < 5; r++) {
+                for (let col = 0; col < 7; col++) {
+                    bricks.push({
+                        x: 24 + col * 74, y: 45 + r * 28,
+                        w: 66, h: 20, col: colors[r], alive: true
+                    });
+                }
+            }
+        }
+
+        function boom(x, y, col) {
+            for (let i = 0; i < 10; i++) {
+                const a = Math.random() * 6.28, s = Math.random() * 3.5 + 1;
+                particles.push({ x, y, vx: Math.cos(a) * s, vy: Math.sin(a) * s, life: 1, col });
+            }
+        }
+
+        c.addEventListener('mousemove', e => {
+            const rect = c.getBoundingClientRect();
+            paddle.x = Math.max(0, Math.min(c.width - paddle.w, e.clientX - rect.left - paddle.w / 2));
+        });
+
+        btn.onclick = () => {
+            score = 0; scoreEl.textContent = 0; particles = [];
+            paddle.x = (c.width - paddle.w) / 2;
+            ball = { x: c.width / 2, y: 410, r: 8, dx: 4 * (Math.random() < 0.5 ? 1 : -1), dy: -4.5 };
+            initBricks();
+            running = true; overlay.style.display = 'none';
+        };
+
+        function endGame(win) {
+            running = false;
+            if (score > high) { high = score; localStorage.setItem('breakHigh', high); highEl.textContent = high; }
+            titleEl.textContent = win ? 'GYŐZELEM!' : 'LEESETT A LABDA!';
+            descEl.innerHTML = `Elért pontszám: <b>${score}</b>`;
+            btn.textContent = 'Újra';
+            overlay.style.display = 'flex';
+        }
+
+        function loop() {
+            ctx.fillStyle = '#0f1626';
+            ctx.fillRect(0, 0, c.width, c.height);
+
+            // Téglák rajzolása
+            bricks.forEach(b => {
+                if (!b.alive) return;
+                ctx.fillStyle = b.col;
+                ctx.beginPath(); ctx.roundRect(b.x, b.y, b.w, b.h, 6); ctx.fill();
+            });
+
+            // Ütő rajzolása
+            ctx.fillStyle = '#00e5ff';
+            ctx.beginPath(); ctx.roundRect(paddle.x, paddle.y, paddle.w, paddle.h, 7); ctx.fill();
+
+            // Részecskék
+            for (let i = particles.length - 1; i >= 0; i--) {
+                let p = particles[i]; p.x += p.vx; p.y += p.vy; p.life -= 0.04;
+                if (p.life <= 0) { particles.splice(i, 1); continue; }
+                ctx.globalAlpha = p.life; ctx.fillStyle = p.col;
+                ctx.beginPath(); ctx.arc(p.x, p.y, 3, 0, 6.28); ctx.fill(); ctx.globalAlpha = 1;
+            }
+
+            if (running) {
+                ball.x += ball.dx; ball.y += ball.dy;
+
+                // Falak
+                if (ball.x - ball.r < 0 || ball.x + ball.r > c.width) ball.dx *= -1;
+                if (ball.y - ball.r < 0) ball.dy *= -1;
+
+                // Ütő találat
+                if (ball.dy > 0 && ball.y + ball.r >= paddle.y && ball.y - ball.r <= paddle.y + paddle.h &&
+                    ball.x >= paddle.x && ball.x <= paddle.x + paddle.w) {
+                    const hit = (ball.x - (paddle.x + paddle.w / 2)) / (paddle.w / 2);
+                    ball.dx = hit * 5.5;
+                    ball.dy = -Math.abs(ball.dy) * 1.02;
+                }
+
+                // Tégla ütközés
+                let remaining = 0;
+                bricks.forEach(b => {
+                    if (!b.alive) return;
+                    remaining++;
+                    if (ball.x + ball.r > b.x && ball.x - ball.r < b.x + b.w &&
+                        ball.y + ball.r > b.y && ball.y - ball.r < b.y + b.h) {
+                        b.alive = false; remaining--;
+                        ball.dy *= -1;
+                        score += 10; scoreEl.textContent = score;
+                        boom(b.x + b.w / 2, b.y + b.h / 2, b.col);
+                    }
+                });
+
+                if (remaining === 0) endGame(true);
+                if (ball.y - ball.r > c.height) endGame(false);
+            }
+
+            // Labda rajzolása
+            ctx.fillStyle = '#ffffff';
+            ctx.beginPath(); ctx.arc(ball.x, ball.y, ball.r, 0, 6.28); ctx.fill();
+
+            requestAnimationFrame(loop);
+        }
+        initBricks();
+        loop();
+    </script>
+</body>
+</html>

@@ -1,0 +1,200 @@
+<!DOCTYPE html>
+<html lang="hu">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Neon 2048</title>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; user-select: none; }
+        body {
+            background: #090d16; color: #fff; height: 100vh; overflow: hidden;
+            font-family: 'Segoe UI', sans-serif; display: flex; flex-direction: column;
+            justify-content: center; align-items: center;
+        }
+        #top-bar {
+            width: 390px; max-width: 92vw; display: flex; justify-content: space-between;
+            align-items: center; margin-bottom: 16px;
+        }
+        .score { font-size: 24px; font-weight: bold; color: #ffbe0b; text-shadow: 0 0 10px rgba(255,190,11,0.5); }
+        .high { font-size: 14px; color: #8a99ad; }
+        #back {
+            padding: 8px 16px; background: rgba(255,255,255,0.08); color: #fff;
+            text-decoration: none; border-radius: 10px; font-size: 14px;
+            border: 1px solid rgba(255,255,255,0.15); transition: 0.25s;
+        }
+        #back:hover { background: rgba(255,190,11,0.2); border-color: #ffbe0b; }
+        .board {
+            position: relative; width: 390px; height: 390px; background: #111827;
+            border-radius: 22px; padding: 14px; display: grid;
+            grid-template-columns: repeat(4, 1fr); gap: 12px;
+            box-shadow: 0 15px 40px rgba(0,0,0,0.65); border: 2px solid #1e293b;
+        }
+        .cell {
+            background: #1e293b; border-radius: 14px; display: flex;
+            justify-content: center; align-items: center; font-size: 28px;
+            font-weight: bold; transition: transform 0.12s ease, background 0.15s ease;
+        }
+        #overlay {
+            position: absolute; inset: 0; background: rgba(15, 23, 42, 0.92);
+            border-radius: 20px; display: none; flex-direction: column;
+            justify-content: center; align-items: center; text-align: center; padding: 20px;
+        }
+        #overlay h1 { font-size: 32px; color: #ffbe0b; margin-bottom: 10px; }
+        #overlay p { color: #cbd5e1; margin-bottom: 20px; font-size: 16px; }
+        button {
+            margin-top: 18px; padding: 12px 30px; font-size: 16px; font-weight: bold;
+            color: #090d16; background: linear-gradient(90deg, #ffbe0b, #fb5607);
+            border: none; border-radius: 12px; cursor: pointer; transition: 0.2s;
+        }
+        button:hover { transform: scale(1.05); }
+    </style>
+</head>
+<body>
+    <div id="top-bar">
+        <div>
+            <div class="score">Pont: <span id="score">0</span></div>
+            <div class="high">Rekord: <span id="high">0</span></div>
+        </div>
+        <a href="../index.html" id="back">← Vissza</a>
+    </div>
+
+    <div class="board" id="board">
+        <div id="overlay">
+            <h1>NINCS TÖBB LÉPÉS!</h1>
+            <p>Elért pontszám: <b id="finalScore">0</b></p>
+            <button onclick="init()">Új játék</button>
+        </div>
+    </div>
+
+    <button onclick="init()">Újrakezdés</button>
+
+    <script>
+        const boardEl = document.getElementById('board');
+        const scoreEl = document.getElementById('score'), highEl = document.getElementById('high');
+        const overlay = document.getElementById('overlay'), finalScoreEl = document.getElementById('finalScore');
+
+        let grid = [], score = 0, high = localStorage.getItem('high2048') || 0;
+        highEl.textContent = high;
+
+        const colors = {
+            0: ['#1e293b', 'transparent'],
+            2: ['#00f5d4', '#090d16'],
+            4: ['#00bbf9', '#090d16'],
+            8: ['#8338ec', '#ffffff'],
+            16: ['#b5179e', '#ffffff'],
+            32: ['#ff006e', '#ffffff'],
+            64: ['#fb5607', '#ffffff'],
+            128: ['#ffbe0b', '#090d16'],
+            256: ['#39ff14', '#090d16'],
+            512: ['#00e5ff', '#090d16'],
+            1024: ['#ff2a85', '#ffffff'],
+            2048: ['#ffd60a', '#090d16']
+        };
+
+        function init() {
+            grid = Array.from({ length: 4 }, () => Array(4).fill(0));
+            score = 0; scoreEl.textContent = 0;
+            overlay.style.display = 'none';
+            addTile(); addTile(); render();
+        }
+
+        function addTile() {
+            let empty = [];
+            for (let r = 0; r < 4; r++)
+                for (let c = 0; c < 4; c++)
+                    if (grid[r][c] === 0) empty.push({ r, c });
+            if (empty.length) {
+                const { r, c } = empty[Math.floor(Math.random() * empty.length)];
+                grid[r][c] = Math.random() < 0.9 ? 2 : 4;
+            }
+        }
+
+        function render() {
+            document.querySelectorAll('.cell').forEach(el => el.remove());
+            for (let r = 0; r < 4; r++) {
+                for (let c = 0; c < 4; c++) {
+                    const val = grid[r][c];
+                    const cell = document.createElement('div');
+                    cell.className = 'cell';
+                    const [bg, fg] = colors[val] || ['#ffffff', '#090d16'];
+                    cell.style.background = bg;
+                    cell.style.color = fg;
+                    if (val >= 1024) cell.style.fontSize = '22px';
+                    if (val > 0) {
+                        cell.textContent = val;
+                        cell.style.boxShadow = `0 0 14px ${bg}66`;
+                    }
+                    boardEl.appendChild(cell);
+                }
+            }
+        }
+
+        function slide(row) {
+            let arr = row.filter(v => v !== 0);
+            for (let i = 0; i < arr.length - 1; i++) {
+                if (arr[i] === arr[i + 1]) {
+                    arr[i] *= 2;
+                    score += arr[i];
+                    arr.splice(i + 1, 1);
+                }
+            }
+            while (arr.length < 4) arr.push(0);
+            return arr;
+        }
+
+        function move(dir) {
+            const old = JSON.stringify(grid);
+            if (dir === 'left' || dir === 'right') {
+                for (let r = 0; r < 4; r++) {
+                    let row = dir === 'right' ? [...grid[r]].reverse() : [...grid[r]];
+                    row = slide(row);
+                    grid[r] = dir === 'right' ? row.reverse() : row;
+                }
+            } else {
+                for (let c = 0; c < 4; c++) {
+                    let col = [grid[0][c], grid[1][c], grid[2][c], grid[3][c]];
+                    if (dir === 'down') col.reverse();
+                    col = slide(col);
+                    if (dir === 'down') col.reverse();
+                    for (let r = 0; r < 4; r++) grid[r][c] = col[r];
+                }
+            }
+            if (JSON.stringify(grid) !== old) {
+                scoreEl.textContent = score;
+                if (score > high) {
+                    high = score;
+                    localStorage.setItem('high2048', high);
+                    highEl.textContent = high;
+                }
+                addTile();
+                render();
+                if (isGameOver()) {
+                    finalScoreEl.textContent = score;
+                    overlay.style.display = 'flex';
+                }
+            }
+        }
+
+        function isGameOver() {
+            for (let r = 0; r < 4; r++) {
+                for (let c = 0; c < 4; c++) {
+                    if (grid[r][c] === 0) return false;
+                    if (c < 3 && grid[r][c] === grid[r][c + 1]) return false;
+                    if (r < 3 && grid[r][c] === grid[r + 1][c]) return false;
+                }
+            }
+            return true;
+        }
+
+        addEventListener('keydown', e => {
+            const k = e.key.toLowerCase();
+            if (k === 'arrowleft' || k === 'a') move('left');
+            if (k === 'arrowright' || k === 'd') move('right');
+            if (k === 'arrowup' || k === 'w') move('up');
+            if (k === 'arrowdown' || k === 's') move('down');
+        });
+
+        init();
+    </script>
+</body>
+</html>

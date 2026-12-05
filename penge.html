@@ -1,0 +1,136 @@
+<!DOCTYPE html>
+<html lang="hu">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Neon Penge</title>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; user-select: none; }
+        body {
+            background: #0b0e17; color: #fff; overflow: hidden; height: 100vh;
+            font-family: 'Segoe UI', sans-serif; display: flex; justify-content: center; align-items: center;
+        }
+        canvas { display: block; }
+        #ui { position: absolute; top: 25px; left: 30px; pointer-events: none; }
+        .score { font-size: 28px; font-weight: bold; color: #00f2fe; text-shadow: 0 0 12px rgba(0,242,254,0.6); }
+        .high { font-size: 14px; color: #8a99ad; margin-top: 4px; }
+        #back {
+            position: absolute; top: 25px; right: 30px; padding: 10px 20px; background: rgba(255,255,255,0.08);
+            color: #fff; text-decoration: none; border-radius: 12px; font-size: 14px;
+            border: 1px solid rgba(255,255,255,0.15); transition: 0.25s;
+        }
+        #back:hover { background: rgba(0,242,254,0.2); border-color: #00f2fe; }
+        #overlay {
+            position: absolute; background: rgba(15,20,34,0.9); padding: 40px 50px; border-radius: 24px;
+            text-align: center; box-shadow: 0 15px 35px rgba(0,0,0,0.5); border: 1px solid rgba(0,242,254,0.3);
+        }
+        #overlay h1 { font-size: 34px; margin-bottom: 10px; color: #00f2fe; }
+        #overlay p { color: #b0bec5; margin-bottom: 25px; font-size: 16px; line-height: 1.5; }
+        button {
+            padding: 14px 36px; font-size: 18px; font-weight: bold; color: #0b0e17;
+            background: linear-gradient(90deg, #00f2fe, #4facfe); border: none; border-radius: 14px;
+            cursor: pointer; transition: 0.2s;
+        }
+        button:hover { transform: scale(1.05); }
+    </style>
+</head>
+<body>
+    <div id="ui">
+        <div class="score">Pontszám: <span id="score">0</span></div>
+        <div class="high">Rekord: <span id="high">0</span></div>
+    </div>
+    <a href="../index.html" id="back">← Vissza</a>
+    <div id="overlay">
+        <h1 id="title">NEON PENGE</h1>
+        <p id="desc">Mozgasd az egeret a pajzs forgatásához!<br>Védd meg a magot a lövedékektől.</p>
+        <button id="btn">Indítás</button>
+    </div>
+    <canvas id="c"></canvas>
+
+    <script>
+        const c = document.getElementById('c'), ctx = c.getContext('2d');
+        const scoreEl = document.getElementById('score'), highEl = document.getElementById('high');
+        const overlay = document.getElementById('overlay'), titleEl = document.getElementById('title');
+        const descEl = document.getElementById('desc'), btn = document.getElementById('btn');
+
+        let w, h, cx, cy;
+        function resize() { w = c.width = innerWidth; h = c.height = innerHeight; cx = w / 2; cy = h / 2; }
+        addEventListener('resize', resize); resize();
+
+        let score = 0, high = localStorage.getItem('neonHigh') || 0, running = false, angle = 0;
+        let enemies = [], particles = [], timer = 0, interval = 85, diff = 1;
+        highEl.textContent = high;
+
+        const setAngle = (x, y) => { angle = Math.atan2(y - cy, x - cx); };
+        addEventListener('mousemove', e => setAngle(e.clientX, e.clientY));
+        addEventListener('touchmove', e => { if (e.touches[0]) setAngle(e.touches[0].clientX, e.touches[0].clientY); });
+
+        function boom(x, y, col) {
+            for (let i = 0; i < 12; i++) {
+                const a = Math.random() * 6.28, s = Math.random() * 4 + 1.5;
+                particles.push({ x, y, vx: Math.cos(a) * s, vy: Math.sin(a) * s, life: 1, col });
+            }
+        }
+
+        btn.onclick = () => {
+            score = 0; scoreEl.textContent = 0; enemies = []; particles = [];
+            interval = 85; diff = 1; running = true; overlay.style.display = 'none';
+        };
+
+        function loop() {
+            ctx.fillStyle = 'rgba(11, 14, 23, 0.35)';
+            ctx.fillRect(0, 0, w, h);
+
+            ctx.beginPath(); ctx.arc(cx, cy, 24, 0, 6.28);
+            ctx.fillStyle = '#00f2fe'; ctx.fill();
+
+            ctx.beginPath(); ctx.arc(cx, cy, 68, angle - 0.85, angle + 0.85);
+            ctx.strokeStyle = '#4facfe'; ctx.lineWidth = 8; ctx.lineCap = 'round'; ctx.stroke();
+
+            for (let i = particles.length - 1; i >= 0; i--) {
+                let p = particles[i]; p.x += p.vx; p.y += p.vy; p.life -= 0.03;
+                if (p.life <= 0) { particles.splice(i, 1); continue; }
+                ctx.globalAlpha = p.life; ctx.fillStyle = p.col;
+                ctx.beginPath(); ctx.arc(p.x, p.y, 3, 0, 6.28); ctx.fill(); ctx.globalAlpha = 1;
+            }
+
+            if (running) {
+                if (++timer >= interval) {
+                    const a = Math.random() * 6.28, d = Math.max(w, h) * 0.65, fast = Math.random() < 0.25 && score > 5;
+                    enemies.push({
+                        x: cx + Math.cos(a) * d, y: cy + Math.sin(a) * d, a,
+                        s: (fast ? 3.6 : 2.3) * diff, r: fast ? 7 : 10,
+                        col: fast ? '#ffbe0b' : '#ff006e', pts: fast ? 2 : 1
+                    });
+                    timer = 0; if (interval > 28) interval -= 0.8; diff += 0.008;
+                }
+
+                for (let i = enemies.length - 1; i >= 0; i--) {
+                    let e = enemies[i];
+                    e.x -= Math.cos(e.a) * e.s; e.y -= Math.sin(e.a) * e.s;
+                    const dist = Math.hypot(e.x - cx, e.y - cy);
+
+                    if (dist <= 68 + e.r && dist >= 56) {
+                        let dAng = Math.abs((e.a - angle + Math.PI * 3) % (Math.PI * 2) - Math.PI);
+                        if (dAng <= 0.95) {
+                            score += e.pts; scoreEl.textContent = score;
+                            boom(e.x, e.y, e.col); enemies.splice(i, 1); continue;
+                        }
+                    }
+                    if (dist <= 24 + e.r) {
+                        running = false; boom(cx, cy, '#00f2fe');
+                        if (score > high) { high = score; localStorage.setItem('neonHigh', high); highEl.textContent = high; }
+                        titleEl.textContent = 'VÉGE!'; descEl.innerHTML = `Pontszám: <b>${score}</b>`;
+                        btn.textContent = 'Újra'; overlay.style.display = 'block'; break;
+                    }
+                    ctx.beginPath(); ctx.arc(e.x, e.y, e.r, 0, 6.28); ctx.fillStyle = e.col; ctx.fill();
+                }
+            }
+            requestAnimationFrame(loop);
+        }
+        loop();
+    </script>
+    
+
+</body>
+</html>

@@ -1,0 +1,196 @@
+<!DOCTYPE html>
+<html lang="hu">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Neon Pong</title>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; user-select: none; }
+        body {
+            background: #080b12; color: #fff; overflow: hidden; height: 100vh;
+            font-family: 'Segoe UI', sans-serif; display: flex; flex-direction: column;
+            justify-content: center; align-items: center;
+        }
+        #top-bar {
+            width: 680px; max-width: 92vw; display: flex; justify-content: space-between;
+            align-items: center; margin-bottom: 14px;
+        }
+        .scores { font-size: 26px; font-weight: bold; letter-spacing: 2px; }
+        .p-score { color: #00f5d4; text-shadow: 0 0 12px rgba(0,245,212,0.6); }
+        .ai-score { color: #ff006e; text-shadow: 0 0 12px rgba(255,0,110,0.6); }
+        #back {
+            padding: 8px 16px; background: rgba(255,255,255,0.08); color: #fff;
+            text-decoration: none; border-radius: 10px; font-size: 14px;
+            border: 1px solid rgba(255,255,255,0.15); transition: 0.25s;
+        }
+        #back:hover { background: rgba(0,245,212,0.2); border-color: #00f5d4; }
+        .wrap {
+            position: relative; border-radius: 20px; overflow: hidden;
+            box-shadow: 0 12px 35px rgba(0,0,0,0.65); border: 2px solid #1e293b;
+        }
+        canvas { display: block; background: #0f1626; cursor: none; }
+        #overlay {
+            position: absolute; inset: 0; background: rgba(15, 22, 38, 0.92);
+            display: flex; flex-direction: column; justify-content: center; align-items: center;
+            text-align: center; padding: 30px;
+        }
+        #overlay h1 { font-size: 34px; color: #00f5d4; margin-bottom: 10px; }
+        #overlay p { color: #cbd5e1; margin-bottom: 24px; font-size: 15px; line-height: 1.5; }
+        button {
+            padding: 12px 34px; font-size: 17px; font-weight: bold; color: #080b12;
+            background: linear-gradient(90deg, #00f5d4, #00bbf9); border: none;
+            border-radius: 12px; cursor: pointer; transition: 0.2s;
+        }
+        button:hover { transform: scale(1.05); }
+    </style>
+</head>
+<body>
+    <div id="top-bar">
+        <div class="scores">
+            <span class="p-score" id="pScore">0</span> : <span class="ai-score" id="aiScore">0</span>
+        </div>
+        <a href="../index.html" id="back">← Vissza</a>
+    </div>
+
+    <div class="wrap">
+        <canvas id="c" width="680" height="440"></canvas>
+        <div id="overlay">
+            <h1 id="title">NEON PONG</h1>
+            <p id="desc">Mozgasd az egeret a bal oldali ütő irányításához!<br>Az első, aki eléri a 7 pontot, megnyeri a meccset.</p>
+            <button id="btn">Indítás</button>
+        </div>
+    </div>
+
+    <script>
+        const c = document.getElementById('c'), ctx = c.getContext('2d');
+        const pScoreEl = document.getElementById('pScore'), aiScoreEl = document.getElementById('aiScore');
+        const overlay = document.getElementById('overlay'), titleEl = document.getElementById('title');
+        const descEl = document.getElementById('desc'), btn = document.getElementById('btn');
+
+        const winScore = 7;
+        let pScore = 0, aiScore = 0, running = false;
+        let p = { x: 18, y: 175, w: 12, h: 90 };
+        let ai = { x: 650, y: 175, w: 12, h: 90, speed: 4.3 };
+        let ball = { x: 340, y: 220, r: 8, dx: 5, dy: 3, speed: 5.5 };
+        let sparks = [];
+
+        function boom(x, y, col) {
+            for (let i = 0; i < 10; i++) {
+                const a = Math.random() * 6.28, s = Math.random() * 4 + 1;
+                sparks.push({ x, y, vx: Math.cos(a) * s, vy: Math.sin(a) * s, life: 1, col });
+            }
+        }
+
+        function resetBall(dir) {
+            ball.x = c.width / 2;
+            ball.y = c.height / 2;
+            ball.speed = 5.5;
+            const angle = (Math.random() * 0.8 - 0.4);
+            ball.dx = Math.cos(angle) * ball.speed * dir;
+            ball.dy = Math.sin(angle) * ball.speed;
+        }
+
+        c.addEventListener('mousemove', e => {
+            const rect = c.getBoundingClientRect();
+            p.y = Math.max(0, Math.min(c.height - p.h, e.clientY - rect.top - p.h / 2));
+        });
+
+        btn.onclick = () => {
+            pScore = 0; aiScore = 0;
+            pScoreEl.textContent = 0; aiScoreEl.textContent = 0;
+            sparks = []; resetBall(1);
+            running = true; overlay.style.display = 'none';
+        };
+
+        function checkWin() {
+            if (pScore >= winScore || aiScore >= winScore) {
+                running = false;
+                const won = pScore >= winScore;
+                titleEl.textContent = won ? 'GYŐZTÉL!' : 'A GÉP NYERT!';
+                titleEl.style.color = won ? '#00f5d4' : '#ff006e';
+                descEl.innerHTML = `Végeredmény: <b>${pScore} : ${aiScore}</b>`;
+                btn.textContent = 'Új meccs';
+                overlay.style.display = 'flex';
+            }
+        }
+
+        function loop() {
+            ctx.fillStyle = '#0f1626';
+            ctx.fillRect(0, 0, c.width, c.height);
+
+            // Középvonal
+            ctx.setLineDash([10, 10]);
+            ctx.strokeStyle = 'rgba(255,255,255,0.12)';
+            ctx.lineWidth = 3;
+            ctx.beginPath(); ctx.moveTo(c.width / 2, 0); ctx.lineTo(c.width / 2, c.height); ctx.stroke();
+            ctx.setLineDash([]);
+
+            // Szikrák
+            for (let i = sparks.length - 1; i >= 0; i--) {
+                let s = sparks[i]; s.x += s.vx; s.y += s.vy; s.life -= 0.04;
+                if (s.life <= 0) { sparks.splice(i, 1); continue; }
+                ctx.globalAlpha = s.life; ctx.fillStyle = s.col;
+                ctx.beginPath(); ctx.arc(s.x, s.y, 3, 0, 6.28); ctx.fill(); ctx.globalAlpha = 1;
+            }
+
+            if (running) {
+                ball.x += ball.dx; ball.y += ball.dy;
+
+                // Alsó és felső fal
+                if (ball.y - ball.r < 0 || ball.y + ball.r > c.height) {
+                    ball.dy *= -1;
+                    boom(ball.x, ball.y, '#ffffff');
+                }
+
+                // MI mozgása
+                const aiCenter = ai.y + ai.h / 2;
+                if (aiCenter < ball.y - 12) ai.y += ai.speed;
+                else if (aiCenter > ball.y + 12) ai.y -= ai.speed;
+                ai.y = Math.max(0, Math.min(c.height - ai.h, ai.y));
+
+                // Játékos ütő találat
+                if (ball.dx < 0 && ball.x - ball.r <= p.x + p.w && ball.x + ball.r >= p.x &&
+                    ball.y >= p.y && ball.y <= p.y + p.h) {
+                    const hit = (ball.y - (p.y + p.h / 2)) / (p.h / 2);
+                    ball.speed = Math.min(11, ball.speed + 0.35);
+                    ball.dx = Math.cos(hit * 1.05) * ball.speed;
+                    ball.dy = Math.sin(hit * 1.05) * ball.speed;
+                    boom(ball.x, ball.y, '#00f5d4');
+                }
+
+                // MI ütő találat
+                if (ball.dx > 0 && ball.x + ball.r >= ai.x && ball.x - ball.r <= ai.x + ai.w &&
+                    ball.y >= ai.y && ball.y <= ai.y + ai.h) {
+                    const hit = (ball.y - (ai.y + ai.h / 2)) / (ai.h / 2);
+                    ball.speed = Math.min(11, ball.speed + 0.35);
+                    ball.dx = -Math.cos(hit * 1.05) * ball.speed;
+                    ball.dy = Math.sin(hit * 1.05) * ball.speed;
+                    boom(ball.x, ball.y, '#ff006e');
+                }
+
+                // Pontszerzés
+                if (ball.x < 0) {
+                    aiScore++; aiScoreEl.textContent = aiScore;
+                    boom(20, ball.y, '#ff006e'); checkWin(); resetBall(1);
+                } else if (ball.x > c.width) {
+                    pScore++; pScoreEl.textContent = pScore;
+                    boom(c.width - 20, ball.y, '#00f5d4'); checkWin(); resetBall(-1);
+                }
+            }
+
+            // Ütők és labda rajzolása
+            ctx.fillStyle = '#00f5d4';
+            ctx.beginPath(); ctx.roundRect(p.x, p.y, p.w, p.h, 6); ctx.fill();
+
+            ctx.fillStyle = '#ff006e';
+            ctx.beginPath(); ctx.roundRect(ai.x, ai.y, ai.w, ai.h, 6); ctx.fill();
+
+            ctx.fillStyle = '#ffffff';
+            ctx.beginPath(); ctx.arc(ball.x, ball.y, ball.r, 0, 6.28); ctx.fill();
+
+            requestAnimationFrame(loop);
+        }
+        loop();
+    </script>
+</body>
+</html>

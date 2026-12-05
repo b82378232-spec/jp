@@ -1,0 +1,635 @@
+<!DOCTYPE html>
+<html lang="hu">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Traffic Rush 3D - Nitro & Horn</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+            user-select: none;
+            -webkit-user-select: none;
+        }
+        body {
+            overflow: hidden;
+            background-color: #7dd3fc;
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            touch-action: none;
+        }
+        #game-container {
+            width: 100vw;
+            height: 100vh;
+            position: relative;
+        }
+        #hud {
+            position: absolute;
+            top: 20px;
+            left: 20px;
+            right: 20px;
+            display: flex;
+            justify-content: space-between;
+            align-items: flex-start;
+            color: white;
+            font-size: 20px;
+            font-weight: bold;
+            text-shadow: 1px 1px 4px rgba(0,0,0,0.8);
+            pointer-events: none;
+            z-index: 10;
+        }
+        .hud-left {
+            display: flex;
+            flex-direction: column;
+            gap: 6px;
+        }
+        .hud-right {
+            display: flex;
+            gap: 10px;
+            align-items: center;
+            pointer-events: auto;
+        }
+        .hud-box {
+            background: rgba(15, 23, 42, 0.75);
+            padding: 10px 18px;
+            border-radius: 12px;
+            border: 1px solid rgba(255, 255, 255, 0.25);
+            backdrop-filter: blur(8px);
+        }
+        #nitro-bar-container {
+            width: 130px;
+            height: 10px;
+            background: rgba(255, 255, 255, 0.2);
+            border-radius: 5px;
+            overflow: hidden;
+            margin-top: 4px;
+            border: 1px solid rgba(255, 255, 255, 0.4);
+        }
+        #nitro-bar {
+            width: 100%;
+            height: 100%;
+            background: linear-gradient(90deg, #38bdf8, #f43f5e);
+            transition: width 0.1s linear;
+        }
+        .hud-btn {
+            background: rgba(15, 23, 42, 0.8);
+            color: white;
+            border: 1px solid rgba(255, 255, 255, 0.35);
+            border-radius: 12px;
+            width: 46px;
+            height: 46px;
+            font-size: 18px;
+            font-weight: bold;
+            cursor: pointer;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            backdrop-filter: blur(8px);
+            transition: transform 0.1s, background 0.15s;
+        }
+        .hud-btn:hover { background: rgba(30, 41, 59, 0.9); }
+        .hud-btn:active { transform: scale(0.92); }
+        #biome-badge {
+            font-size: 13px;
+            color: #6ee7b7;
+            text-transform: uppercase;
+            letter-spacing: 1px;
+        }
+        .overlay-screen {
+            position: absolute;
+            inset: 0;
+            background: rgba(15, 23, 42, 0.84);
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            color: white;
+            z-index: 20;
+            text-align: center;
+            padding: 20px;
+            backdrop-filter: blur(8px);
+        }
+        #pause-overlay { display: none; z-index: 18; }
+        h1 {
+            font-size: 46px;
+            margin-bottom: 12px;
+            background: linear-gradient(45deg, #38bdf8, #f43f5e);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+            text-transform: uppercase;
+            letter-spacing: 2px;
+        }
+        p {
+            font-size: 17px;
+            margin-bottom: 28px;
+            color: #e2e8f0;
+            max-width: 460px;
+            line-height: 1.5;
+        }
+        .action-btn {
+            padding: 15px 44px;
+            font-size: 20px;
+            font-weight: bold;
+            color: white;
+            background: linear-gradient(45deg, #f43f5e, #e11d48);
+            border: none;
+            border-radius: 50px;
+            cursor: pointer;
+            box-shadow: 0 10px 25px rgba(244, 63, 94, 0.4);
+            transition: transform 0.15s, box-shadow 0.15s;
+            margin: 6px;
+        }
+        .action-btn:hover { transform: scale(1.05); box-shadow: 0 15px 30px rgba(244, 63, 94, 0.6); }
+        .action-btn:active { transform: scale(0.95); }
+        .secondary-btn { background: linear-gradient(45deg, #475569, #334155); }
+
+        /* Mobil vezérlők */
+        #mobile-controls {
+            display: none;
+            position: absolute;
+            bottom: 24px;
+            left: 20px;
+            right: 20px;
+            justify-content: space-between;
+            align-items: flex-end;
+            z-index: 15;
+            pointer-events: none;
+        }
+        .ctrl-group { display: flex; gap: 12px; pointer-events: auto; }
+        .ctrl-btn {
+            width: 68px;
+            height: 68px;
+            background: rgba(15, 23, 42, 0.55);
+            border: 2px solid rgba(255, 255, 255, 0.5);
+            border-radius: 50%;
+            color: white;
+            font-size: 24px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            backdrop-filter: blur(4px);
+            touch-action: manipulation;
+        }
+        .ctrl-btn:active { background: rgba(255, 255, 255, 0.35); transform: scale(0.92); }
+        .action-ctrl-btn {
+            width: 78px;
+            height: 78px;
+            font-size: 14px;
+            font-weight: bold;
+            background: rgba(244, 63, 94, 0.5);
+            border-color: #f43f5e;
+        }
+        @media (pointer: coarse) { #mobile-controls { display: flex; } }
+    </style>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+</head>
+<body>
+    <div id="game-container">
+        <div id="hud">
+            <div class="hud-left">
+                <div class="hud-box">
+                    <div>Pont: <span id="score">0</span></div>
+                    <div id="biome-badge">Zöld vidék</div>
+                </div>
+                <div class="hud-box" style="padding: 6px 12px;">
+                    <div style="font-size: 11px; color: #f43f5e; font-weight: bold;">NITRO (Shift)</div>
+                    <div id="nitro-bar-container"><div id="nitro-bar"></div></div>
+                </div>
+            </div>
+            <div class="hud-right">
+                <div class="hud-box"><span id="speed">0</span> km/h</div>
+                <button id="horn-btn" class="hud-btn" title="Duda (Szóköz)">📢</button>
+                <button id="pause-btn" class="hud-btn" title="Szünet (P / Esc)">❚❚</button>
+            </div>
+        </div>
+
+        <div id="overlay" class="overlay-screen">
+            <h1>Traffic Rush 3D</h1>
+            <p>Irányítás: <strong>A/D</strong> vagy <strong>Nyilak</strong>. <strong>Shift</strong> = Nitro, <strong>Szóköz</strong> = Duda (elkergeted az NPC-ket), <strong>P</strong> = Szünet.</p>
+            <button id="start-btn" class="action-btn">INDÍTÁS</button>
+        </div>
+
+        <div id="pause-overlay" class="overlay-screen">
+            <h1>SZÜNET</h1>
+            <p>A játék megállítva.</p>
+            <button id="resume-btn" class="action-btn">FOLYTATÁS</button>
+            <button id="restart-pause-btn" class="action-btn secondary-btn">ÚJRAKEZDÉS</button>
+        </div>
+
+        <div id="mobile-controls">
+            <div class="ctrl-group">
+                <div class="ctrl-btn" id="btn-left">◀</div>
+                <div class="ctrl-btn" id="btn-right">▶</div>
+            </div>
+            <div class="ctrl-group">
+                <div class="ctrl-btn action-ctrl-btn" id="btn-horn">DUDA</div>
+                <div class="ctrl-btn action-ctrl-btn" id="btn-nitro">NITRO</div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        let scene, camera, renderer, dirLight, hemiLight;
+        let playerCar, roadLines = [], enemies = [], props = [], roadSideDetails = [], clouds = [], mountains = [], exhaustParticles = [];
+        let groundMesh, roadMesh;
+        
+        let isGameRunning = false;
+        let isPaused = false;
+        let score = 0;
+        let baseSpeed = 0.85;
+        let currentSpeed = 0.85;
+        const maxNormalSpeed = 2.2;
+        const nitroSpeed = 4.2;
+        const minSpeed = 0.45;
+        
+        let nitroAmount = 100;
+        let isNitroActive = false;
+
+        const lanes = [-3.6, 0, 3.6];
+        let currentLane = 1;
+        let targetX = lanes[currentLane];
+        const keys = { left: false, right: false, up: false, down: false, nitro: false };
+
+        const biomes = [
+            { name: 'Zöld vidék', sky: new THREE.Color(0x7dd3fc), fog: new THREE.Color(0xbae6fd), ground: new THREE.Color(0x2e8b57), mountain: new THREE.Color(0x475569), propType: 'tree', lightIntensity: 1.15, lightColor: new THREE.Color(0xfffbeb) },
+            { name: 'Sivatagi sztráda', sky: new THREE.Color(0xfde68a), fog: new THREE.Color(0xfef3c7), ground: new THREE.Color(0xd97706), mountain: new THREE.Color(0xb45309), propType: 'cactus', lightIntensity: 1.25, lightColor: new THREE.Color(0xffedd5) },
+            { name: 'Havas hegyvidék', sky: new THREE.Color(0xcbd5e1), fog: new THREE.Color(0xe2e8f0), ground: new THREE.Color(0xf1f5f9), mountain: new THREE.Color(0x94a3b8), propType: 'pine', lightIntensity: 1.05, lightColor: new THREE.Color(0xf8fafc) },
+            { name: 'Naplemente völgy', sky: new THREE.Color(0xfb7185), fog: new THREE.Color(0xfda4af), ground: new THREE.Color(0x3f6212), mountain: new THREE.Color(0x4c1d95), propType: 'rock', lightIntensity: 0.95, lightColor: new THREE.Color(0xfed7aa) }
+        ];
+
+        let currentBiomeIndex = 0;
+        let nextBiomeScore = 400;
+
+        const scoreEl = document.getElementById('score');
+        const speedEl = document.getElementById('speed');
+        const biomeBadge = document.getElementById('biome-badge');
+        const nitroBar = document.getElementById('nitro-bar');
+        const overlay = document.getElementById('overlay');
+        const pauseOverlay = document.getElementById('pause-overlay');
+        const startBtn = document.getElementById('start-btn');
+        const pauseBtn = document.getElementById('pause-btn');
+        const hornBtn = document.getElementById('horn-btn');
+        const resumeBtn = document.getElementById('resume-btn');
+        const restartPauseBtn = document.getElementById('restart-pause-btn');
+
+        function createAsphaltTexture() {
+            const canvas = document.createElement('canvas');
+            canvas.width = 512; canvas.height = 512;
+            const ctx = canvas.getContext('2d');
+            ctx.fillStyle = '#26292e'; ctx.fillRect(0, 0, 512, 512);
+            for (let i = 0; i < 22000; i++) {
+                const x = Math.random() * 512, y = Math.random() * 512;
+                const shade = 25 + Math.floor(Math.random() * 40);
+                ctx.fillStyle = `rgb(${shade},${shade},${shade + 4})`;
+                ctx.fillRect(x, y, 2, 2);
+            }
+            ctx.fillStyle = '#f1f5f9';
+            ctx.fillRect(16, 0, 12, 512); ctx.fillRect(484, 0, 12, 512);
+            const texture = new THREE.CanvasTexture(canvas);
+            texture.wrapS = THREE.RepeatWrapping; texture.wrapT = THREE.RepeatWrapping;
+            texture.repeat.set(1, 25);
+            return texture;
+        }
+
+        function createGroundTexture() {
+            const canvas = document.createElement('canvas');
+            canvas.width = 512; canvas.height = 512;
+            const ctx = canvas.getContext('2d');
+            ctx.fillStyle = '#f8fafc'; ctx.fillRect(0, 0, 512, 512);
+            for (let i = 0; i < 25000; i++) {
+                const x = Math.random() * 512, y = Math.random() * 512;
+                const val = 200 + Math.floor(Math.random() * 55);
+                ctx.fillStyle = `rgb(${val},${val},${val})`;
+                ctx.fillRect(x, y, 2, 4);
+            }
+            const texture = new THREE.CanvasTexture(canvas);
+            texture.wrapS = THREE.RepeatWrapping; texture.wrapT = THREE.RepeatWrapping;
+            texture.repeat.set(35, 35);
+            return texture;
+        }
+
+        function init() {
+            scene = new THREE.Scene();
+            scene.background = biomes[0].sky.clone();
+            scene.fog = new THREE.FogExp2(biomes[0].fog.getHex(), 0.0095);
+
+            camera = new THREE.PerspectiveCamera(58, window.innerWidth / window.innerHeight, 0.1, 260);
+            camera.position.set(0, 6.0, 11.0);
+            camera.lookAt(0, 1.2, -14);
+
+            renderer = new THREE.WebGLRenderer({ antialias: true });
+            renderer.setSize(window.innerWidth, window.innerHeight);
+            renderer.shadowMap.enabled = true;
+            renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+            renderer.toneMapping = THREE.ACESFilmicToneMapping;
+            renderer.toneMappingExposure = 1.08;
+            document.getElementById('game-container').appendChild(renderer.domElement);
+
+            hemiLight = new THREE.HemisphereLight(0xffffff, 0x2e8b57, 0.7);
+            scene.add(hemiLight);
+
+            dirLight = new THREE.DirectionalLight(0xfffbeb, 1.15);
+            dirLight.position.set(24, 42, 20);
+            dirLight.castShadow = true;
+            dirLight.shadow.mapSize.width = 2048; dirLight.shadow.mapSize.height = 2048;
+            scene.add(dirLight);
+
+            createEnvironment();
+            createCloudsAndMountains();
+            playerCar = createDetailedCar(0xe11d48, true);
+            scene.add(playerCar);
+
+            setupControls();
+            window.addEventListener('resize', onWindowResize);
+            animate();
+        }
+
+        function createEnvironment() {
+            const roadGeo = new THREE.PlaneGeometry(12.4, 340);
+            const roadMat = new THREE.MeshStandardMaterial({ map: createAsphaltTexture(), roughness: 0.85 });
+            roadMesh = new THREE.Mesh(roadGeo, roadMat);
+            roadMesh.rotation.x = -Math.PI / 2; roadMesh.position.z = -120; roadMesh.receiveShadow = true;
+            scene.add(roadMesh);
+
+            const groundGeo = new THREE.PlaneGeometry(420, 420);
+            const groundMat = new THREE.MeshStandardMaterial({ color: biomes[0].ground.clone(), map: createGroundTexture(), roughness: 0.95 });
+            groundMesh = new THREE.Mesh(groundGeo, groundMat);
+            groundMesh.rotation.x = -Math.PI / 2; groundMesh.position.set(0, -0.04, -120); groundMesh.receiveShadow = true;
+            scene.add(groundMesh);
+
+            const lineGeo = new THREE.PlaneGeometry(0.18, 3.2);
+            const lineMat = new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.6 });
+            for (let z = 12; z > -240; z -= 8.5) {
+                const l1 = new THREE.Mesh(lineGeo, lineMat); l1.rotation.x = -Math.PI / 2; l1.position.set(-1.8, 0.015, z); scene.add(l1); roadLines.push(l1);
+                const l2 = new THREE.Mesh(lineGeo, lineMat); l2.rotation.x = -Math.PI / 2; l2.position.set(1.8, 0.015, z); scene.add(l2); roadLines.push(l2);
+            }
+
+            for (let z = 5; z > -230; z -= 12) {
+                spawnPropAt(z, -1); spawnPropAt(z - 5, 1);
+            }
+        }
+
+        function createCloudsAndMountains() {
+            const mtnMat = new THREE.MeshStandardMaterial({ color: biomes[0].mountain.clone(), roughness: 0.95 });
+            for (let i = -8; i <= 8; i++) {
+                if (Math.abs(i) < 1) continue;
+                const height = 22 + Math.random() * 28;
+                const mtn = new THREE.Mesh(new THREE.ConeGeometry(18 + Math.random() * 14, height, 6), mtnMat);
+                mtn.position.set(i * 22 + (Math.random() * 8 - 4), height / 2 - 2, -215 - Math.random() * 20);
+                scene.add(mtn); mountains.push(mtn);
+            }
+            const cloudMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.9, transparent: true, opacity: 0.88 });
+            for (let i = 0; i < 16; i++) {
+                const cloud = new THREE.Group();
+                for (let p = 0; p < 4; p++) {
+                    const puff = new THREE.Mesh(new THREE.DodecahedronGeometry(2.5 + Math.random() * 2, 1), cloudMat);
+                    puff.position.set(p * 2.6 - 3, Math.random() * 1.2, Math.random() * 1.5);
+                    cloud.add(puff);
+                }
+                cloud.position.set((Math.random() - 0.5) * 160, 26 + Math.random() * 14, -40 - Math.random() * 180);
+                cloud.userData = { speed: 0.02 + Math.random() * 0.03 };
+                scene.add(cloud); clouds.push(cloud);
+            }
+        }
+
+        function createBiomeProp(type) {
+            const group = new THREE.Group();
+            if (type === 'tree') {
+                const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.26, 0.44, 2.4, 8), new THREE.MeshStandardMaterial({ color: 0x5c4033 }));
+                trunk.position.y = 1.2; trunk.castShadow = true; group.add(trunk);
+                const foliage = new THREE.Mesh(new THREE.DodecahedronGeometry(1.75, 1), new THREE.MeshStandardMaterial({ color: 0x16a34a }));
+                foliage.position.y = 3.1; foliage.castShadow = true; group.add(foliage);
+            } else if (type === 'pine') {
+                const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.36, 1.9, 8), new THREE.MeshStandardMaterial({ color: 0x4a3525 }));
+                trunk.position.y = 0.95; trunk.castShadow = true; group.add(trunk);
+                const pine = new THREE.Mesh(new THREE.ConeGeometry(1.65, 3.5, 8), new THREE.MeshStandardMaterial({ color: 0x14532d }));
+                pine.position.y = 2.8; pine.castShadow = true; group.add(pine);
+            } else if (type === 'cactus') {
+                const cactus = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.38, 3.4, 10), new THREE.MeshStandardMaterial({ color: 0x15803d }));
+                cactus.position.y = 1.7; cactus.castShadow = true; group.add(cactus);
+            } else {
+                const rock = new THREE.Mesh(new THREE.DodecahedronGeometry(1.7, 0), new THREE.MeshStandardMaterial({ color: 0x78716c }));
+                rock.position.y = 1.0; rock.castShadow = true; group.add(rock);
+            }
+            return group;
+        }
+
+        function spawnPropAt(zPos, side) {
+            const prop = createBiomeProp(biomes[currentBiomeIndex].propType);
+            prop.position.set(side * (11 + Math.random() * 14), 0, zPos);
+            scene.add(prop); props.push(prop);
+        }
+
+        function createDetailedCar(colorHex, isPlayer = false) {
+            const car = new THREE.Group();
+            const bodyMat = new THREE.MeshStandardMaterial({ color: colorHex, metalness: 0.7, roughness: 0.2 });
+            const body = new THREE.Mesh(new THREE.BoxGeometry(1.88, 0.58, 4.1), bodyMat);
+            body.position.y = 0.58; body.castShadow = true; car.add(body);
+
+            const glassMat = new THREE.MeshStandardMaterial({ color: 0x090d16, metalness: 0.95, roughness: 0.08 });
+            const cabin = new THREE.Mesh(new THREE.BoxGeometry(1.52, 0.52, 2.15), glassMat);
+            cabin.position.set(0, 1.12, -0.1); cabin.castShadow = true; car.add(cabin);
+
+            // Index lámpák (sárga kis kockák az elején)
+            const blinkerMat = new THREE.MeshBasicMaterial({ color: 0xffaa00 });
+            const blinkerL = new THREE.Mesh(new THREE.BoxGeometry(0.15, 0.1, 0.08), blinkerMat);
+            blinkerL.position.set(-0.95, 0.55, -2.02);
+            blinkerL.name = 'blinkerL'; blinkerL.visible = false;
+            const blinkerR = new THREE.Mesh(new THREE.BoxGeometry(0.15, 0.1, 0.08), blinkerMat);
+            blinkerR.position.set(0.95, 0.55, -2.02);
+            blinkerR.name = 'blinkerR'; blinkerR.visible = false;
+            car.add(blinkerL, blinkerR);
+
+            const tireGeo = new THREE.CylinderGeometry(0.39, 0.39, 0.29, 16);
+            const tireMat = new THREE.MeshStandardMaterial({ color: 0x0f172a });
+            [[-0.96, 0.39, 1.3], [0.96, 0.39, 1.3], [-0.96, 0.39, -1.3], [0.96, 0.39, -1.3]].forEach(pos => {
+                const tire = new THREE.Mesh(tireGeo, tireMat);
+                tire.rotation.z = Math.PI / 2; tire.position.set(...pos); car.add(tire);
+            });
+            return car;
+        }
+
+        function spawnEnemy() {
+            const colors = [0x0284c7, 0xeab308, 0xf8fafc, 0x475569, 0x7c3aed, 0xea580c];
+            const enemy = createDetailedCar(colors[Math.floor(Math.random() * colors.length)], false);
+            const lane = Math.floor(Math.random() * 3);
+            enemy.position.set(lanes[lane], 0, -195);
+            enemy.userData = { speed: 0.35 + Math.random() * 0.3, lane: lane, changingLane: false, targetLaneX: lanes[lane] };
+            scene.add(enemy); enemies.push(enemy);
+        }
+
+        // DUDA (Kürt) logika: elkergeti az NPC-t a sávból!
+        function triggerHorn() {
+            if (!isGameRunning || isPaused) return;
+            // Megkeressük, van-e előttünk NPC ugyanabban a sávban
+            enemies.forEach(enemy => {
+                const dz = playerCar.position.z - enemy.position.z;
+                if (enemy.userData.lane === currentLane && dz > 0 && dz < 35 && !enemy.userData.changingLane) {
+                    // Találtunk egy elöttünk haladó autót! Válasszunk másik sávot neki.
+                    let availableLanes = [0, 1, 2].filter(l => l !== enemy.userData.lane);
+                    let newLane = availableLanes[Math.floor(Math.random() * availableLanes.length)];
+                    enemy.userData.lane = newLane;
+                    enemy.userData.targetLaneX = lanes[newLane];
+                    enemy.userData.changingLane = true;
+
+                    // Indexelés bekapcsolása az NPC-n
+                    const bL = enemy.getObjectByName('blinkerL');
+                    const bR = enemy.getObjectByName('blinkerR');
+                    if (newLane < currentLane || (newLane === 0 && enemy.position.x > lanes[newLane])) {
+                        if (bL) bL.visible = true;
+                    } else {
+                        if (bR) bR.visible = true;
+                    }
+                    setTimeout(() => { if(bL)bL.visible=false; if(bR)bR.visible=false; }, 1200);
+                }
+            });
+        }
+
+        function switchRandomBiome() {
+            currentBiomeIndex = (currentBiomeIndex + 1) % biomes.length;
+            biomeBadge.innerText = biomes[currentBiomeIndex].name;
+        }
+
+        function moveLeft() {
+            if (!isGameRunning || isPaused) return;
+            if (currentLane > 0) { currentLane--; targetX = lanes[currentLane]; }
+        }
+
+        function moveRight() {
+            if (!isGameRunning || isPaused) return;
+            if (currentLane < 2) { currentLane++; targetX = lanes[currentLane]; }
+        }
+
+        function togglePause() {
+            if (!isGameRunning) return;
+            isPaused = !isPaused;
+            pauseOverlay.style.display = isPaused ? 'flex' : 'none';
+        }
+
+        function setupControls() {
+            window.addEventListener('keydown', (e) => {
+                if (e.key === 'p' || e.key === 'P' || e.key === 'Escape') { togglePause(); return; }
+                if (isPaused) return;
+                if (e.key === 'ArrowLeft' || e.key === 'a' || e.key === 'A') moveLeft();
+                if (e.key === 'ArrowRight' || e.key === 'd' || e.key === 'D') moveRight();
+                if (e.key === 'Shift') keys.nitro = true;
+                if (e.key === ' ') triggerHorn();
+            });
+            window.addEventListener('keyup', (e) => { if (e.key === 'Shift') keys.nitro = false; });
+
+            document.getElementById('btn-left').addEventListener('touchstart', (e) => { e.preventDefault(); moveLeft(); });
+            document.getElementById('btn-right').addEventListener('touchstart', (e) => { e.preventDefault(); moveRight(); });
+            document.getElementById('btn-horn').addEventListener('touchstart', (e) => { e.preventDefault(); triggerHorn(); });
+            document.getElementById('btn-nitro').addEventListener('touchstart', (e) => { e.preventDefault(); keys.nitro = true; });
+            document.getElementById('btn-nitro').addEventListener('touchend', (e) => { e.preventDefault(); keys.nitro = false; });
+
+            pauseBtn.addEventListener('click', togglePause);
+            hornBtn.addEventListener('click', triggerHorn);
+            resumeBtn.addEventListener('click', togglePause);
+            restartPauseBtn.addEventListener('click', startGame);
+            startBtn.addEventListener('click', startGame);
+        }
+
+        function startGame() {
+            enemies.forEach(e => scene.remove(e)); enemies = [];
+            score = 0; baseSpeed = 0.85; currentSpeed = 0.85; currentLane = 1;
+            targetX = lanes[currentLane]; playerCar.position.set(targetX, 0, 0);
+            nitroAmount = 100; isPaused = false; isGameRunning = true;
+            overlay.style.display = 'none'; pauseOverlay.style.display = 'none';
+        }
+
+        function gameOver() {
+            isGameRunning = false;
+            overlay.querySelector('h1').innerText = 'ÜTKÖZÉS!';
+            overlay.querySelector('p').innerHTML = `Elért pontszám: <strong>${Math.floor(score)}</strong>`;
+            startBtn.innerText = 'ÚJRA'; overlay.style.display = 'flex';
+        }
+
+        function onWindowResize() {
+            camera.aspect = window.innerWidth / window.innerHeight;
+            camera.updateProjectionMatrix();
+            renderer.setSize(window.innerWidth, window.innerHeight);
+        }
+
+        let spawnTimer = 0;
+
+        function animate() {
+            requestAnimationFrame(animate);
+            if (isPaused) { renderer.render(scene, camera); return; }
+
+            const targetBiome = biomes[currentBiomeIndex];
+            scene.background.lerp(targetBiome.sky, 0.02);
+            scene.fog.color.lerp(targetBiome.fog, 0.02);
+            groundMesh.material.color.lerp(targetBiome.ground, 0.02);
+
+            clouds.forEach(c => { c.position.x += c.userData.speed; if (c.position.x > 90) c.position.x = -90; });
+
+            if (isGameRunning) {
+                // Nitro kezelés
+                if (keys.nitro && nitroAmount > 0) {
+                    isNitroActive = true;
+                    currentSpeed = Math.min(currentSpeed + 0.08, nitroSpeed);
+                    nitroAmount = Math.max(0, nitroAmount - 0.7);
+                } else {
+                    isNitroActive = false;
+                    baseSpeed = Math.min(0.85 + (score * 0.00045), maxNormalSpeed);
+                    currentSpeed += (baseSpeed - currentSpeed) * 0.05;
+                    nitroAmount = Math.min(100, nitroAmount + 0.2); // Újratöltődik
+                }
+                nitroBar.style.width = nitroAmount + '%';
+
+                score += currentSpeed * 0.5;
+                scoreEl.innerText = Math.floor(score);
+                speedEl.innerText = Math.floor(currentSpeed * 110);
+
+                if (score >= nextBiomeScore) { switchRandomBiome(); nextBiomeScore += 500; }
+
+                const diffX = targetX - playerCar.position.x;
+                playerCar.position.x += diffX * 0.16;
+                playerCar.rotation.z = -diffX * 0.07;
+
+                roadMesh.material.map.offset.y -= currentSpeed * 0.08;
+                groundMesh.material.map.offset.y -= currentSpeed * 0.085;
+
+                roadLines.forEach(line => {
+                    line.position.z += currentSpeed;
+                    if (line.position.z > 16) line.position.z -= 246.5;
+                });
+
+                props.forEach(p => {
+                    p.position.z += currentSpeed;
+                    if (p.position.z > 18) {
+                        p.position.z = -225;
+                    }
+                });
+
+                spawnTimer += currentSpeed;
+                if (spawnTimer > 35) { spawnEnemy(); spawnTimer = 0; }
+
+                for (let i = enemies.length - 1; i >= 0; i--) {
+                    const enemy = enemies[i];
+                    enemy.position.z += (currentSpeed - enemy.userData.speed);
+
+                    // Ha az NPC sávot vált a duda miatt
+                    if (enemy.userData.changingLane) {
+                        const targetXPos = enemy.userData.targetLaneX;
+                        enemy.position.x += (targetXPos - enemy.position.x) * 0.1;
+                        if (Math.abs(enemy.position.x - targetXPos) < 0.1) {
+                            enemy.userData.changingLane = false;
+                        }
+                    }
+
+                    const dx = Math.abs(playerCar.position.x - enemy.position.x);
+                    const dz = Math.abs(playerCar.position.z - enemy.position.z);
+                    if (dx < 1.55 && dz < 3.65) { gameOver(); }
+
+                    if (enemy.position.z > 22) { scene.remove(enemy); enemies.splice(i, 1); }
+                }
+            }
+            renderer.render(scene, camera);
+        }
+
+        init();
+    </script>
+</body>
+</html>

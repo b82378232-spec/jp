@@ -1,0 +1,184 @@
+<!DOCTYPE html>
+<html lang="hu">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Neon Galaxy</title>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; user-select: none; }
+        body {
+            background: #060812; color: #fff; overflow: hidden; height: 100vh;
+            font-family: 'Segoe UI', sans-serif; display: flex; justify-content: center; align-items: center;
+        }
+        canvas { display: block; cursor: none; }
+        #ui { position: absolute; top: 25px; left: 30px; pointer-events: none; }
+        .score { font-size: 28px; font-weight: bold; color: #ffbe0b; text-shadow: 0 0 12px rgba(255,190,11,0.6); }
+        .high { font-size: 14px; color: #8a99ad; margin-top: 4px; }
+        #back {
+            position: absolute; top: 25px; right: 30px; padding: 10px 20px; background: rgba(255,255,255,0.08);
+            color: #fff; text-decoration: none; border-radius: 12px; font-size: 14px;
+            border: 1px solid rgba(255,255,255,0.15); transition: 0.25s; cursor: pointer;
+        }
+        #back:hover { background: rgba(255,190,11,0.2); border-color: #ffbe0b; }
+        #overlay {
+            position: absolute; background: rgba(12,16,30,0.92); padding: 40px 50px; border-radius: 24px;
+            text-align: center; box-shadow: 0 15px 35px rgba(0,0,0,0.6); border: 1px solid rgba(255,190,11,0.35);
+        }
+        #overlay h1 { font-size: 34px; margin-bottom: 10px; color: #ffbe0b; }
+        #overlay p { color: #b0bec5; margin-bottom: 25px; font-size: 16px; line-height: 1.5; }
+        button {
+            padding: 14px 36px; font-size: 18px; font-weight: bold; color: #060812;
+            background: linear-gradient(90deg, #ffbe0b, #fb5607); border: none; border-radius: 14px;
+            cursor: pointer; transition: 0.2s;
+        }
+        button:hover { transform: scale(1.05); }
+    </style>
+</head>
+<body>
+    <div id="ui">
+        <div class="score">Pont: <span id="score">0</span></div>
+        <div class="high">Rekord: <span id="high">0</span></div>
+    </div>
+    <a href="../index.html" id="back">← Vissza</a>
+    <div id="overlay">
+        <h1 id="title">NEON GALAXY</h1>
+        <p id="desc">Mozgasd az egeret az űrhajó irányításához!<br>A lézer automatikusan tüzel – lődd szét az aszteroidákat!</p>
+        <button id="btn">Indítás</button>
+    </div>
+    <canvas id="c"></canvas>
+
+    <script>
+        const c = document.getElementById('c'), ctx = c.getContext('2d');
+        const scoreEl = document.getElementById('score'), highEl = document.getElementById('high');
+        const overlay = document.getElementById('overlay'), titleEl = document.getElementById('title');
+        const descEl = document.getElementById('desc'), btn = document.getElementById('btn');
+
+        let w, h;
+        function resize() { w = c.width = innerWidth; h = c.height = innerHeight; }
+        addEventListener('resize', resize); resize();
+
+        let score = 0, high = localStorage.getItem('galaxyHigh') || 0, running = false;
+        let ship = { x: w / 2, y: h * 0.8 }, bullets = [], enemies = [], stars = [], particles = [];
+        let shootTimer = 0, spawnTimer = 0, spawnRate = 45;
+        highEl.textContent = high;
+
+        for (let i = 0; i < 60; i++) {
+            stars.push({ x: Math.random() * w, y: Math.random() * h, s: Math.random() * 2 + 0.5 });
+        }
+
+        const moveShip = (x, y) => { ship.x = x; ship.y = Math.max(h * 0.3, Math.min(h - 30, y)); };
+        addEventListener('mousemove', e => moveShip(e.clientX, e.clientY));
+        addEventListener('touchmove', e => { if (e.touches[0]) moveShip(e.touches[0].clientX, e.touches[0].clientY); });
+
+        function boom(x, y, col) {
+            for (let i = 0; i < 10; i++) {
+                const a = Math.random() * 6.28, s = Math.random() * 4 + 1;
+                particles.push({ x, y, vx: Math.cos(a) * s, vy: Math.sin(a) * s, life: 1, col });
+            }
+        }
+
+        btn.onclick = () => {
+            score = 0; scoreEl.textContent = 0; bullets = []; enemies = []; particles = [];
+            spawnRate = 45; running = true; overlay.style.display = 'none';
+        };
+
+        function loop() {
+            ctx.fillStyle = '#060812';
+            ctx.fillRect(0, 0, w, h);
+
+            // Csillagos háttér
+            ctx.fillStyle = '#ffffff';
+            stars.forEach(st => {
+                st.y += st.s;
+                if (st.y > h) { st.y = 0; st.x = Math.random() * w; }
+                ctx.globalAlpha = st.s / 2.5;
+                ctx.fillRect(st.x, st.y, st.s, st.s);
+            });
+            ctx.globalAlpha = 1;
+
+            // Részecskék
+            for (let i = particles.length - 1; i >= 0; i--) {
+                let p = particles[i]; p.x += p.vx; p.y += p.vy; p.life -= 0.04;
+                if (p.life <= 0) { particles.splice(i, 1); continue; }
+                ctx.globalAlpha = p.life; ctx.fillStyle = p.col;
+                ctx.beginPath(); ctx.arc(p.x, p.y, 3, 0, 6.28); ctx.fill(); ctx.globalAlpha = 1;
+            }
+
+            if (running) {
+                // Automata lövés
+                if (++shootTimer >= 11) {
+                    bullets.push({ x: ship.x, y: ship.y - 20 });
+                    shootTimer = 0;
+                }
+
+                // Ellenségek generálása
+                if (++spawnTimer >= spawnRate) {
+                    const r = Math.random() * 14 + 14;
+                    enemies.push({
+                        x: Math.random() * (w - 60) + 30, y: -30, r,
+                        vy: Math.random() * 2.5 + 2.5 + score * 0.015,
+                        hp: r > 22 ? 2 : 1,
+                        col: r > 22 ? '#8338ec' : '#ff006e'
+                    });
+                    spawnTimer = 0;
+                    if (spawnRate > 16) spawnRate -= 0.25;
+                }
+
+                // Lövedékek mozgatása
+                ctx.fillStyle = '#00f5d4';
+                for (let i = bullets.length - 1; i >= 0; i--) {
+                    bullets[i].y -= 11;
+                    if (bullets[i].y < -10) { bullets.splice(i, 1); continue; }
+                    ctx.fillRect(bullets[i].x - 2, bullets[i].y, 4, 14);
+                }
+
+                // Ellenségek mozgatása és ütközés
+                for (let i = enemies.length - 1; i >= 0; i--) {
+                    let e = enemies[i];
+                    e.y += e.vy;
+
+                    // Lövedék találat
+                    for (let j = bullets.length - 1; j >= 0; j--) {
+                        if (Math.hypot(bullets[j].x - e.x, bullets[j].y - e.y) < e.r + 6) {
+                            bullets.splice(j, 1);
+                            e.hp--;
+                            boom(e.x, e.y, e.col);
+                            if (e.hp <= 0) {
+                                score += 10; scoreEl.textContent = score;
+                                enemies.splice(i, 1);
+                            }
+                            break;
+                        }
+                    }
+                    if (!enemies[i]) continue;
+
+                    // Játékos ütközés
+                    if (Math.hypot(ship.x - e.x, ship.y - e.y) < e.r + 14) {
+                        running = false; boom(ship.x, ship.y, '#ffbe0b');
+                        if (score > high) { high = score; localStorage.setItem('galaxyHigh', high); highEl.textContent = high; }
+                        titleEl.textContent = 'FELROBBANTÁL!'; descEl.innerHTML = `Elért pontszám: <b>${score}</b>`;
+                        btn.textContent = 'Újra'; overlay.style.display = 'block'; break;
+                    }
+
+                    if (e.y > h + 40) { enemies.splice(i, 1); continue; }
+
+                    ctx.beginPath(); ctx.arc(e.x, e.y, e.r, 0, 6.28);
+                    ctx.fillStyle = e.col; ctx.fill();
+                }
+
+                // Űrhajó rajzolása
+                ctx.fillStyle = '#ffbe0b';
+                ctx.beginPath();
+                ctx.moveTo(ship.x, ship.y - 22);
+                ctx.lineTo(ship.x - 16, ship.y + 14);
+                ctx.lineTo(ship.x, ship.y + 6);
+                ctx.lineTo(ship.x + 16, ship.y + 14);
+                ctx.closePath(); ctx.fill();
+            }
+
+            requestAnimationFrame(loop);
+        }
+        loop();
+    </script>
+</body>
+</html>

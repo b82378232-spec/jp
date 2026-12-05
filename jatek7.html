@@ -1,0 +1,163 @@
+<!DOCTYPE html>
+<html lang="hu">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Neon Memória</title>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; user-select: none; }
+        body {
+            background: #0a0c16; color: #fff; height: 100vh; overflow: hidden;
+            font-family: 'Segoe UI', sans-serif; display: flex; flex-direction: column;
+            justify-content: center; align-items: center;
+        }
+        #top-bar {
+            width: 380px; max-width: 90vw; display: flex; justify-content: space-between;
+            align-items: center; margin-bottom: 24px;
+        }
+        .score { font-size: 24px; font-weight: bold; color: #b5179e; text-shadow: 0 0 12px rgba(181,23,158,0.6); }
+        .high { font-size: 14px; color: #8a99ad; }
+        #back {
+            padding: 8px 16px; background: rgba(255,255,255,0.08); color: #fff;
+            text-decoration: none; border-radius: 10px; font-size: 14px;
+            border: 1px solid rgba(255,255,255,0.15); transition: 0.25s;
+        }
+        #back:hover { background: rgba(181,23,158,0.25); border-color: #b5179e; }
+        #status {
+            height: 28px; margin-bottom: 18px; font-size: 17px; color: #cbd5e1;
+            letter-spacing: 0.5px;
+        }
+        .grid {
+            display: grid; grid-template-columns: repeat(2, 165px); gap: 18px;
+            padding: 22px; background: #111629; border-radius: 28px;
+            box-shadow: 0 15px 40px rgba(0,0,0,0.65); border: 2px solid #1e293b;
+        }
+        .pad {
+            width: 165px; height: 165px; border-radius: 22px; cursor: pointer;
+            opacity: 0.35; transition: opacity 0.15s, transform 0.15s, box-shadow 0.15s;
+        }
+        .pad:active { transform: scale(0.95); }
+        .pad.active { opacity: 1; transform: scale(1.03); }
+        #p0 { background: #ff006e; }
+        #p0.active { box-shadow: 0 0 30px #ff006e; }
+        #p1 { background: #00e5ff; }
+        #p1.active { box-shadow: 0 0 30px #00e5ff; }
+        #p2 { background: #39ff14; }
+        #p2.active { box-shadow: 0 0 30px #39ff14; }
+        #p3 { background: #ffbe0b; }
+        #p3.active { box-shadow: 0 0 30px #ffbe0b; }
+        button {
+            margin-top: 28px; padding: 14px 38px; font-size: 17px; font-weight: bold;
+            color: #fff; background: linear-gradient(90deg, #b5179e, #7209b7);
+            border: none; border-radius: 14px; cursor: pointer; transition: 0.2s;
+            box-shadow: 0 6px 20px rgba(181,23,158,0.4);
+        }
+        button:hover { transform: scale(1.05); }
+    </style>
+</head>
+<body>
+    <div id="top-bar">
+        <div>
+            <div class="score">Szint: <span id="score">0</span></div>
+            <div class="high">Rekord: <span id="high">0</span></div>
+        </div>
+        <a href="../index.html" id="back">← Vissza</a>
+    </div>
+
+    <div id="status">Nyomd meg az Indítást!</div>
+
+    <div class="grid">
+        <div class="pad" id="p0" data-id="0"></div>
+        <div class="pad" id="p1" data-id="1"></div>
+        <div class="pad" id="p2" data-id="2"></div>
+        <div class="pad" id="p3" data-id="3"></div>
+    </div>
+
+    <button id="btn">Indítás</button>
+
+    <script>
+        const pads = [0, 1, 2, 3].map(i => document.getElementById('p' + i));
+        const scoreEl = document.getElementById('score'), highEl = document.getElementById('high');
+        const statusEl = document.getElementById('status'), btn = document.getElementById('btn');
+
+        let seq = [], userStep = 0, locked = true, score = 0;
+        let high = localStorage.getItem('memHigh') || 0;
+        highEl.textContent = high;
+
+        // Egyszerű szintetizált hangok minden színhez
+        const freqs = [261.6, 329.6, 392.0, 523.3];
+        const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+        function beep(id, dur = 0.22) {
+            if (audioCtx.state === 'suspended') audioCtx.resume();
+            const osc = audioCtx.createOscillator(), gain = audioCtx.createGain();
+            osc.type = 'sine'; osc.frequency.value = freqs[id];
+            gain.gain.setValueAtTime(0.18, audioCtx.currentTime);
+            gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + dur);
+            osc.connect(gain); gain.connect(audioCtx.destination);
+            osc.start(); osc.stop(audioCtx.currentTime + dur);
+        }
+
+        function flash(id, ms = 320) {
+            return new Promise(res => {
+                pads[id].classList.add('active');
+                beep(id, ms / 1000);
+                setTimeout(() => {
+                    pads[id].classList.remove('active');
+                    setTimeout(res, 140);
+                }, ms);
+            });
+        }
+
+        async function nextRound() {
+            locked = true;
+            userStep = 0;
+            seq.push(Math.floor(Math.random() * 4));
+            score = seq.length - 1;
+            scoreEl.textContent = score;
+            statusEl.textContent = 'Figyeld a sorrendet...';
+
+            await new Promise(r => setTimeout(r, 500));
+            const speed = Math.max(160, 340 - seq.length * 12);
+            for (const id of seq) {
+                await flash(id, speed);
+            }
+            statusEl.textContent = 'Te jössz!';
+            locked = false;
+        }
+
+        pads.forEach(pad => {
+            pad.addEventListener('click', async () => {
+                if (locked) return;
+                const id = Number(pad.dataset.id);
+                flash(id, 180);
+
+                if (id !== seq[userStep]) {
+                    locked = true;
+                    if (score > high) {
+                        high = score;
+                        localStorage.setItem('memHigh', high);
+                        highEl.textContent = high;
+                    }
+                    statusEl.innerHTML = `Elrontottad! Elért szint: <b>${score}</b>`;
+                    btn.style.display = 'inline-block';
+                    btn.textContent = 'Újra';
+                    return;
+                }
+
+                userStep++;
+                if (userStep === seq.length) {
+                    locked = true;
+                    statusEl.textContent = 'Szép volt!';
+                    setTimeout(nextRound, 650);
+                }
+            });
+        });
+
+        btn.onclick = () => {
+            seq = [];
+            btn.style.display = 'none';
+            nextRound();
+        };
+    </script>
+</body>
+</html>
